@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kasir Laugifood</title>
+<style>
+:root{--accent:#ff4d4d;--accent-dark:#cc0000}
+body{margin:0;font-family:Arial,sans-serif;background:linear-gradient(135deg,var(--accent),var(--accent-dark));color:#fff}
+header{background:rgba(0,0,0,.45);padding:1rem;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header h1{margin:0;font-weight:700}
+.actions button{margin-left:.5rem;padding:.5rem 1rem;border:0;border-radius:10px;cursor:pointer}
+.dark-mode{background:#111;color:#eee}
+main{padding:1rem}
+.filters{display:flex;gap:.5rem;margin:1rem 0;flex-wrap:wrap}
+.filters input,.filters select{flex:1;min-width:150px;padding:.5rem;border-radius:6px;border:1px solid #ccc}
+.product-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem}
+.product-card{background:#fff;color:#000;border-radius:12px;padding:1rem;box-shadow:0 4px 6px rgba(0,0,0,.15);display:flex;flex-direction:column;gap:.5rem}
+.product-card img{width:100%;height:120px;object-fit:cover;border-radius:8px}
+.product-info h3{margin:0;font-size:1.1rem}
+.product-actions{display:flex;gap:.4rem}
+.product-actions button{flex:1;border:0;border-radius:8px;padding:.5rem;cursor:pointer}
+.btn-add{background:#28a745;color:#fff}
+.btn-edit{background:#ffc107}
+input:focus,select:focus{outline:none;box-shadow:0 0 5px yellow;border-color:yellow}
+.table-responsive{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:#fff;color:#000;margin-top:1rem}
+th,td{border:1px solid #ccc;padding:.5rem;text-align:left}
+.checkout{margin-top:1rem;background:#fff;color:#000;padding:1rem;border-radius:10px}
+.checkout input{width:48%;margin-bottom:.5rem;padding:.5rem;border-radius:6px;border:1px solid #ccc}
+.checkout button{width:100%;padding:.6rem;border-radius:8px;border:0;background:#007bff;color:#fff;cursor:pointer}
+@media print{header,.filters,.checkout{display:none}body{background:#fff;color:#000}}
+</style>
+</head>
+<body>
+<header>
+<h1>Kasir Laugifood</h1>
+<div class="actions">
+<button type="button" onclick="toggleDarkMode()">Mode Gelap</button>
+</div>
+</header>
+<main>
+<section>
+<h2>Tambah Produk</h2>
+<form id="productForm">
+<input id="name" type="text" placeholder="Nama Produk" required>
+<input id="price" type="number" placeholder="Harga" required>
+<input id="stock" type="number" placeholder="Stok" required>
+<input id="category" type="text" placeholder="Kategori">
+<input id="image" type="file" accept="image/*">
+<button type="submit">Tambah</button>
+</form>
+</section>
+
+<section>
+<h2>Katalog Produk</h2>
+<div class="filters">
+<input id="searchInput" type="text" placeholder="Cari produk...">
+<select id="categoryFilter"><option value="">Semua Kategori</option></select>
+</div>
+<div id="productGrid" class="product-grid"></div>
+</section>
+
+<section>
+<h2>Keranjang</h2>
+<div class="table-responsive"><table id="cartTable"></table></div>
+<div class="checkout">
+<p>Total: Rp <span id="totalAmount">0</span></p>
+<input id="discount" type="number" placeholder="Diskon (Rp atau %)">
+<input id="payment" type="number" placeholder="Uang Bayar">
+<p>Kembalian: Rp <span id="change">0</span></p>
+<button type="button" onclick="processOrder()">Proses Order</button>
+</div>
+</section>
+
+<section>
+<h2>Ringkasan Penjualan</h2>
+<div class="table-responsive"><table id="reportTable"></table></div>
+</section>
+
+<section>
+<h2>Riwayat Transaksi</h2>
+<div class="table-responsive"><table id="historyTable"></table></div>
+</section>
+</main>
+
+<script>
+const STORAGE_PRODUCTS='products';
+const STORAGE_HISTORY='history';
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+function nowIso(){return new Date().toISOString()}
+function toLocal(d){return new Date(d).toLocaleString()}
+function esc(s){return String(s||'').replace(/[&"'<>]/g,c=>({'&':'&amp;','"':'&quot;',"'":"&#39;","<":'&lt;',">":'&gt;'})[c])}
+let products=JSON.parse(localStorage.getItem(STORAGE_PRODUCTS)||'[]');
+let cart=[];
+let historyData=JSON.parse(localStorage.getItem(STORAGE_HISTORY)||'[]');
+products.forEach(p=>{if(!p.id)p.id=uid()});
+historyData.forEach(h=>{if(!h.id)h.id=uid()});
+function persistProducts(){localStorage.setItem(STORAGE_PRODUCTS,JSON.stringify(products));updateCategoryFilter()}
+function persistHistory(){localStorage.setItem(STORAGE_HISTORY,JSON.stringify(historyData))}
+function updateCategoryFilter(){const sel=document.getElementById('categoryFilter');const cats=[...new Set(products.map(p=> (p.category||'').trim()).filter(Boolean))];sel.innerHTML='<option value="">Semua Kategori</option>';cats.forEach(c=>{const o=document.createElement('option');o.value=c;o.textContent=c;sel.appendChild(o)})}
+function renderProducts(){const grid=document.getElementById('productGrid');const q=(document.getElementById('searchInput').value||'').toLowerCase();const cat=document.getElementById('categoryFilter').value;grid.innerHTML='';products.filter(p=>(p.name||'').toLowerCase().includes(q)).filter(p=>!cat||p.category===cat).forEach(p=>{const el=document.createElement('div');el.className='product-card';const img=p.image?`<img src="${p.image}" alt="${esc(p.name)}">`:`<div style="height:120px;border-radius:8px;background:#eee;display:flex;align-items:center;justify-content:center;color:#666">No Image</div>`;el.innerHTML=`${img}<div class="product-info"><h3>${esc(p.name)}</h3><p>Rp ${Number(p.price).toLocaleString()}</p><p>Stok: ${Number(p.stock)}</p><p>Kategori: ${esc(p.category||'-')}</p></div><div class="product-actions"><button class="btn-add" data-id="${p.id}">+ Keranjang</button><button class="btn-edit" data-id="${p.id}">✏️</button></div>`;grid.appendChild(el)});
+grid.querySelectorAll('.btn-add').forEach(b=>b.addEventListener('click',e=>addToCart(e.currentTarget.dataset.id)));
+grid.querySelectorAll('.btn-edit').forEach(b=>b.addEventListener('click',e=>editProduct(e.currentTarget.dataset.id)))}
+document.getElementById('productForm').addEventListener('submit',e=>{e.preventDefault();const name=(document.getElementById('name').value||'').trim();if(!name)return;const price=Number(document.getElementById('price').value)||0;const stock=Math.max(0,parseInt(document.getElementById('stock').value)||0);const category=(document.getElementById('category').value||'').trim();const imgInput=document.getElementById('image');if(imgInput.files&&imgInput.files[0]){const reader=new FileReader();reader.onload=function(ev){products.push({id:uid(),name,price,stock,category,image:ev.target.result});persistProducts();renderProducts()};reader.readAsDataURL(imgInput.files[0])}else{products.push({id:uid(),name,price,stock,category,image:''});persistProducts();renderProducts()}e.target.reset()});
+function findProduct(id){return products.find(p=>p.id===id)}
+function addToCart(id){const p=findProduct(id);if(!p){alert('Produk tidak ditemukan');return}if(Number(p.stock)<=0){alert('Stok habis');return}p.stock=Number(p.stock)-1;const existing=cart.find(it=>it.id===id);if(existing)existing.qty+=1;else cart.push({id,name:p.name,price:Number(p.price),qty:1});persistProducts();renderProducts();renderCart()}
+function editProduct(id){const p=findProduct(id);if(!p)return;document.getElementById('name').value=p.name;document.getElementById('price').value=p.price;document.getElementById('stock').value=p.stock;document.getElementById('category').value=p.category;products=products.filter(x=>x.id!==id);persistProducts();renderProducts()}
+function renderCart(){const table=document.getElementById('cartTable');table.innerHTML='<tr><th>Produk</th><th>Harga</th><th>Qty</th></tr>';cart.forEach(it=>{table.innerHTML+=`<tr><td>${esc(it.name)}</td><td>Rp ${Number(it.price).toLocaleString()}</td><td>${it.qty}</td></tr>`});updateTotal()}
+function updateTotal(){const total=cart.reduce((s,i)=>s+i.price*i.qty,0);document.getElementById('totalAmount').innerText=Number(total).toFixed(0)}
+function processOrder(){if(cart.length===0){alert('Keranjang kosong');return}let total=cart.reduce((s,i)=>s+i.price*i.qty,0);const discountVal=Number(document.getElementById('discount').value)||0;const payment=Number(document.getElementById('payment').value)||0;let discountAmount=0;if(discountVal>0&&discountVal<100)discountAmount=total*(discountVal/100);else discountAmount=discountVal;total=total-discountAmount;const change=payment-total;document.getElementById('totalAmount').innerText=Number(total).toFixed(0);document.getElementById('change').innerText=change>=0?Number(change).toFixed(0):0;if(change<0){alert('Uang bayar kurang!');return}const trx={id:uid(),date:nowIso(),items:cart.map(i=>({id:i.id,name:i.name,price:i.price,qty:i.qty})),total:Number(total).toFixed(0),payment:payment};historyData.push(trx);persistHistory();renderHistory();renderReport();cart=[];renderCart();alert('Order berhasil diproses!')}
+function renderHistory(){const t=document.getElementById('historyTable');t.innerHTML='<tr><th>Tanggal</th><th>Produk</th><th>Total</th><th>Bayar</th><th>Kembali</th></tr>';historyData.forEach(h=>{const items=(h.items||[]).map(it=>`${esc(it.name)} x${it.qty}`).join(', ');const change=h.payment-h.total;t.innerHTML+=`<tr><td>${esc(toLocal(h.date))}</td><td>${items}</td><td>Rp ${Number(h.total).toLocaleString()}</td><td>Rp ${Number(h.payment).toLocaleString()}</td><td>Rp ${change>=0?Number(change).toLocaleString():0}</td></tr>`})}
+function renderReport(){const t=document.getElementById('reportTable');t.innerHTML='<tr><th>Periode</th><th>Total Penjualan</th><th>Laba Bersih</th></tr>';const now=new Date();const daily=historyData.filter(h=>new Date(h.date).toDateString()===now.toDateString());const weekly=historyData.filter(h=>{const d=new Date(h.date);const diff=(now-d)/(1000*60*60*24);return diff<7});const monthly=historyData.filter(h=>{const d=new Date(h.date);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear()});const sum=list=>list.reduce((s,x)=>s+Number(x.total||0),0);const dailyTotal=sum(daily),weeklyTotal=sum(weekly),monthlyTotal=sum(monthly);const pct=0.2;t.innerHTML+=`<tr><td>Harian</td><td>Rp ${dailyTotal.toFixed(0)}</td><td>Rp ${(dailyTotal*pct).toFixed(0)}</td></tr>`;t.innerHTML+=`<tr><td>Mingguan</td><td>Rp ${weeklyTotal.toFixed(0)}</td><td>Rp ${(weeklyTotal*pct).toFixed(0)}</td></tr>`;t.innerHTML+=`<tr><td>Bulanan</td><td>Rp ${monthlyTotal.toFixed(0)}</td><td>Rp ${(monthlyTotal*pct).toFixed(0)}</td></tr>`}
+document.getElementById('searchInput').addEventListener('input',renderProducts);
+document.getElementById('categoryFilter').addEventListener('change',renderProducts);
+function toggleDarkMode(){document.body.classList.toggle('dark-mode')}
+updateCategoryFilter();renderProducts();renderCart();renderHistory();renderReport();
+</script>
+</body>
+</html>
